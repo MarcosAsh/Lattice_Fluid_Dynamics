@@ -11,6 +11,13 @@ BINARY="${1:-./build/3d_fluid_simulation_car}"
 EXTRA_ARGS=("${@:2}")
 RESULTS_DIR="test/benchmark_results"
 REPORT="../docs/BENCHMARK.md"
+STARTED=$(date -u '+%Y-%m-%d %H:%M UTC')
+
+if [ ! -x "$BINARY" ]; then
+    echo "Binary not found: $BINARY" >&2
+    exit 1
+fi
+
 mkdir -p "$RESULTS_DIR"
 rm -f "$RESULTS_DIR"/*.json "$RESULTS_DIR"/*.log
 
@@ -23,15 +30,6 @@ MODELS=(
 WIND_SPEEDS=(0.5 1.0 1.5 2.0 3.0)
 DURATION=15
 
-# Header
-cat > "$REPORT" << 'HDR'
-# Benchmark Results
-
-GPU profiling and Cd measurements across grid sizes,
-models, and wind speeds. Generated automatically.
-
-HDR
-
 # Run a single benchmark and append to CSV
 run_bench() {
     local label=$1
@@ -39,26 +37,29 @@ run_bench() {
     local wind=$3
     local csv=$4
     local manifest="$RESULTS_DIR/$label-$wind.json"
+    local log="$RESULTS_DIR/$label-$wind.log"
+    local rc=0
 
     echo "  $label wind=$wind..."
 
-    $BINARY \
+    "$BINARY" \
         --wind=$wind \
         --duration=$DURATION \
         --model=$model_path \
         --collision=1 \
         --manifest="$manifest" \
-        "${EXTRA_ARGS[@]}" >"$RESULTS_DIR/$label-$wind.log" 2>&1 || true
+        "${EXTRA_ARGS[@]}" >"$log" 2>&1 || rc=$?
+    if [ "$rc" -ne 0 ] || [ ! -s "$manifest" ]; then
+        echo "  run failed (exit $rc), see $log" >&2
+        exit $((rc ? rc : 1))
+    fi
 
     python3 - "$label" "$wind" "$manifest" "$csv" <<'PY'
 import json, sys
 
 label, wind, manifest, csv = sys.argv[1:]
-try:
-    with open(manifest) as f:
-        m = json.load(f)
-except (OSError, ValueError):
-    m = {}
+with open(manifest) as f:
+    m = json.load(f)
 
 lat = m.get("lattice") or {}
 params = m.get("parameters") or {}
@@ -104,6 +105,14 @@ done
 echo "=== Benchmark complete ==="
 echo ""
 
+cat > "$REPORT" << 'HDR'
+# Benchmark Results
+
+GPU profiling and Cd measurements across grid sizes,
+models, and wind speeds. Generated automatically.
+
+HDR
+
 echo "## System Info" >> "$REPORT"
 echo "" >> "$REPORT"
 GPU=$(python3 - "$RESULTS_DIR" <<'PY'
@@ -123,13 +132,14 @@ else:
 PY
 )
 echo "- GPU: $GPU" >> "$REPORT"
-echo "- Date: $(date -u '+%Y-%m-%d %H:%M UTC')" >> "$REPORT"
+echo "- Date: $STARTED" >> "$REPORT"
 echo "" >> "$REPORT"
 
 # Generate markdown table from the manifests collected in the CSV
 echo "## Results" >> "$REPORT"
 echo "" >> "$REPORT"
-echo "Duration: $(awk -F, 'NR==2 {print $9}' "$CSV")s per run" >> "$REPORT"
+RUN_DURATION=$(awk -F, 'NR>1 && $9 != "?" {print $9; exit}' "$CSV")
+echo "Duration: ${RUN_DURATION:-?}s per run" >> "$REPORT"
 echo "" >> "$REPORT"
 echo "| Model | Wind | Grid | Re | Cd | Cd Samples | Solid Cells | Time (s) |" >> "$REPORT"
 echo "|-------|------|------|----|----|------------|-------------|----------|" >> "$REPORT"
@@ -161,9 +171,7 @@ echo "## Performance Notes" >> "$REPORT"
 echo "" >> "$REPORT"
 echo "The simulation uses OpenGL 4.3 compute shaders for" >> "$REPORT"
 echo "all LBM operations. Each frame runs 5 LBM substeps" >> "$REPORT"
-echo "(collision + streaming). The 128x64x64 grid uses ~86 MB" >> "$REPORT"
-echo "of GPU memory for distribution functions, velocity field," >> "$REPORT"
-echo "and solid mask." >> "$REPORT"
+echo "(collision + streaming)." >> "$REPORT"
 
 echo ""
 echo "Report written to $REPORT"
