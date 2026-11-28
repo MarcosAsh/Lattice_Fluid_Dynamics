@@ -3,14 +3,16 @@
 # Runs the simulation at various grid sizes, models, and
 # wind speeds. Writes results to docs/BENCHMARK.md.
 #
-# Usage: SDL_VIDEODRIVER=x11 bash test/benchmark.sh
+# Usage: SDL_VIDEODRIVER=x11 bash test/benchmark.sh [binary] [solver args...]
 
 set -e
 
-BINARY="./build/3d_fluid_simulation_car"
+BINARY="${1:-./build/3d_fluid_simulation_car}"
+EXTRA_ARGS=("${@:2}")
 RESULTS_DIR="test/benchmark_results"
 REPORT="../docs/BENCHMARK.md"
 mkdir -p "$RESULTS_DIR"
+rm -f "$RESULTS_DIR"/*.json "$RESULTS_DIR"/*.log
 
 MODELS=(
     "ahmed25:assets/3d-files/ahmed_25deg_m.obj"
@@ -30,60 +32,62 @@ models, and wind speeds. Generated automatically.
 
 HDR
 
-echo "## System Info" >> "$REPORT"
-echo "" >> "$REPORT"
-echo "- GPU: $(glxinfo 2>/dev/null | grep 'OpenGL renderer' | cut -d: -f2 | xargs || echo 'unknown')" >> "$REPORT"
-echo "- Date: $(date -u '+%Y-%m-%d %H:%M UTC')" >> "$REPORT"
-echo "" >> "$REPORT"
-
 # Run a single benchmark and append to CSV
 run_bench() {
     local label=$1
     local model_path=$2
     local wind=$3
     local csv=$4
+    local manifest="$RESULTS_DIR/$label-$wind.json"
 
     echo "  $label wind=$wind..."
 
-    START=$(date +%s%N)
-    OUTPUT=$($BINARY \
+    $BINARY \
         --wind=$wind \
         --duration=$DURATION \
         --model=$model_path \
-        --collision=1 2>&1) || true
-    END=$(date +%s%N)
-    ELAPSED_MS=$(( (END - START) / 1000000 ))
+        --collision=1 \
+        --manifest="$manifest" \
+        "${EXTRA_ARGS[@]}" >"$RESULTS_DIR/$label-$wind.log" 2>&1 || true
 
-    # Parse Cd values
-    CD_LINES=$(echo "$OUTPUT" | grep "Cd=" || true)
-    if [ -n "$CD_LINES" ]; then
-        # Get last Cd value
-        LAST_CD=$(echo "$CD_LINES" | tail -1 | sed 's/.*Cd=\([0-9.]*\).*/\1/')
-        # Count Cd samples
-        NUM_CD=$(echo "$CD_LINES" | wc -l)
-    else
-        LAST_CD="nan"
-        NUM_CD=0
-    fi
+    python3 - "$label" "$wind" "$manifest" "$csv" <<'PY'
+import json, sys
 
-    # Parse Re
-    RE=$(echo "$OUTPUT" | grep "Effective Re" | sed 's/.*Re = \([0-9.]*\).*/\1/' || echo "0")
+label, wind, manifest, csv = sys.argv[1:]
+try:
+    with open(manifest) as f:
+        m = json.load(f)
+except (OSError, ValueError):
+    m = {}
 
-    # Parse grid size
-    GRID=$(echo "$OUTPUT" | grep "LBM Grid:" | sed 's/.*Grid: \([^ ]*\).*/\1/' || echo "?")
+lat = m.get("lattice") or {}
+params = m.get("parameters") or {}
+model = m.get("model") or {}
+results = m.get("results") or {}
+grid = lat.get("grid") or params.get("grid") or []
 
-    # Parse solid cells
-    SOLIDS=$(echo "$OUTPUT" | grep "mesh solid:" | sed 's/.*solid: \([0-9]*\).*/\1/' || echo "0")
+def fmt(value, spec, default):
+    return format(value, spec) if isinstance(value, (int, float)) else default
 
-    # Parse memory
-    MEM_MB=$(echo "$OUTPUT" | grep "Total:" | sed 's/.*Total: *\([0-9.]*\).*/\1/' || echo "0")
-
-    echo "$label,$wind,$GRID,$RE,$LAST_CD,$NUM_CD,$SOLIDS,$MEM_MB,$ELAPSED_MS" >> "$csv"
+row = [
+    label,
+    wind,
+    "x".join(str(n) for n in grid) or "?",
+    fmt(lat.get("reynolds_effective"), ".0f", "?"),
+    fmt(results.get("cd"), ".3f", "nan"),
+    results.get("cd_samples") if results.get("cd_samples") is not None else 0,
+    model.get("solid_cells") if model.get("solid_cells") is not None else "?",
+    fmt(m.get("wall_seconds"), ".1f", "?"),
+    params.get("duration", "?"),
+]
+with open(csv, "a") as f:
+    f.write(",".join(str(v) for v in row) + "\n")
+PY
 }
 
 # Main benchmark loop
 CSV="$RESULTS_DIR/results.csv"
-echo "model,wind_speed,grid,re,cd,cd_samples,solid_cells,memory_mb,time_ms" > "$CSV"
+echo "model,wind_speed,grid,re,cd,cd_samples,solid_cells,time_s,duration_s" > "$CSV"
 
 echo "=== Starting benchmark ==="
 echo ""
@@ -100,17 +104,38 @@ done
 echo "=== Benchmark complete ==="
 echo ""
 
-# Generate markdown table from CSV
+echo "## System Info" >> "$REPORT"
+echo "" >> "$REPORT"
+GPU=$(python3 - "$RESULTS_DIR" <<'PY'
+import glob, json, sys
+
+for path in sorted(glob.glob(sys.argv[1] + "/*.json")):
+    try:
+        with open(path) as f:
+            renderer = (json.load(f).get("gl") or {}).get("renderer")
+    except (OSError, ValueError, AttributeError):
+        continue
+    if renderer:
+        print(renderer)
+        break
+else:
+    print("unknown")
+PY
+)
+echo "- GPU: $GPU" >> "$REPORT"
+echo "- Date: $(date -u '+%Y-%m-%d %H:%M UTC')" >> "$REPORT"
+echo "" >> "$REPORT"
+
+# Generate markdown table from the manifests collected in the CSV
 echo "## Results" >> "$REPORT"
 echo "" >> "$REPORT"
-echo "Duration: ${DURATION}s per run" >> "$REPORT"
+echo "Duration: $(awk -F, 'NR==2 {print $9}' "$CSV")s per run" >> "$REPORT"
 echo "" >> "$REPORT"
-echo "| Model | Wind | Grid | Re | Cd | Solid Cells | Memory (MB) | Time (s) |" >> "$REPORT"
-echo "|-------|------|------|----|----|-------------|-------------|----------|" >> "$REPORT"
+echo "| Model | Wind | Grid | Re | Cd | Cd Samples | Solid Cells | Time (s) |" >> "$REPORT"
+echo "|-------|------|------|----|----|------------|-------------|----------|" >> "$REPORT"
 
-tail -n +2 "$CSV" | while IFS=',' read -r model wind grid re cd samples solids mem_mb time_ms; do
-    time_s=$(echo "scale=1; $time_ms / 1000" | bc 2>/dev/null || echo "$time_ms")
-    echo "| $model | $wind | $grid | $re | $cd | $solids | $mem_mb | ${time_s} |" >> "$REPORT"
+tail -n +2 "$CSV" | while IFS=',' read -r model wind grid re cd samples solids time_s duration; do
+    echo "| $model | $wind | $grid | $re | $cd | $samples | $solids | $time_s |" >> "$REPORT"
 done
 
 echo "" >> "$REPORT"
