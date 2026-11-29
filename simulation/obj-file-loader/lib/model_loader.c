@@ -68,12 +68,22 @@ static int countTrianglesInFile(const char *filePath) {
     return triangleCount;
 }
 
-// Parse a single vertex index from OBJ face format
+// Parse a single vertex index from OBJ face format and resolve it to a
+// 1-based absolute index.
 // Handles: "v", "v/vt", "v/vt/vn", "v//vn"
-static int parseVertexIndex(const char *token) {
+// A negative index counts back from the last vertex read so far (-1 is the
+// most recent one), as written by Blender and several CAD exporters.
+// Returns 1 on success, 0 if the index is missing, 0, or out of range.
+static int parseVertexIndex(const char *token, int verticesSoFar, int *out) {
     int v = 0;
-    sscanf(token, "%d", &v); // Just get the first number
-    return v;
+    if (sscanf(token, "%d", &v) != 1) // Just get the first number
+        return 0;
+    if (v < 0)
+        v = verticesSoFar + v + 1;
+    if (v < 1 || v > verticesSoFar)
+        return 0;
+    *out = v;
+    return 1;
 }
 
 Model loadOBJ(const char *filePath) {
@@ -106,9 +116,10 @@ Model loadOBJ(const char *filePath) {
     }
 
     char line[1024];
-    int vertexIndex = 0, faceIndex = 0;
+    int vertexIndex = 0, faceIndex = 0, lineNumber = 0;
 
     while (fgets(line, sizeof(line), file)) {
+        lineNumber++;
         if (line[0] == 'v' && line[1] == ' ') {
             // Parse vertex (guarded like the face write below).
             if (vertexIndex < vertexCount) {
@@ -141,7 +152,19 @@ Model loadOBJ(const char *filePath) {
                     tok[i++] = *ptr++;
                 }
                 tok[i] = '\0';
-                idx[nv++] = parseVertexIndex(tok);
+                if (!parseVertexIndex(tok, vertexIndex, &idx[nv])) {
+                    printf("Error: %s:%d: invalid vertex index '%s' "
+                           "(%d vertices defined so far)\n",
+                           filePath,
+                           lineNumber,
+                           tok,
+                           vertexIndex);
+                    fclose(file);
+                    free(model.vertices);
+                    free(model.faces);
+                    return (Model){0};
+                }
+                nv++;
             }
 
             for (int k = 1; k + 1 < nv && faceIndex < triangleCount; k++) {

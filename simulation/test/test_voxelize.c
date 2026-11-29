@@ -250,6 +250,71 @@ static void test_write_binary(void) {
     free_test_model(&cube);
 }
 
+/* Write `body` to `path`; returns 0 on success. */
+static int write_text_file(const char *path, const char *body) {
+    FILE *f = fopen(path, "w");
+    if (!f)
+        return -1;
+    fputs(body, f);
+    fclose(f);
+    return 0;
+}
+
+#define TETRA_VERTS "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 0 1\n"
+
+/* Test 6: negative (relative) face indices resolve like absolute ones. */
+static void test_obj_negative_indices(void) {
+    printf("test_obj_negative_indices\n");
+    const char *abs_path = "voxelize_test_abs.obj";
+    const char *rel_path = "voxelize_test_rel.obj";
+    const char *abs_obj = TETRA_VERTS "f 1 2 3\nf 1 2 4\nf 2 3 4\nf 1 3 4\n";
+    const char *rel_obj =
+        TETRA_VERTS "f -4 -3 -2\nf -4 -3 -1\nf -3 -2 -1\nf -4 -2 -1\n";
+    CHECK(write_text_file(abs_path, abs_obj) == 0, "wrote absolute-index OBJ");
+    CHECK(write_text_file(rel_path, rel_obj) == 0, "wrote relative-index OBJ");
+
+    Model a = loadOBJ(abs_path);
+    Model r = loadOBJ(rel_path);
+    CHECK(a.faceCount == 4 && r.faceCount == 4, "both meshes load 4 faces");
+    int same_faces = a.faceCount == r.faceCount;
+    for (int i = 0; same_faces && i < a.faceCount; i++) {
+        same_faces = a.faces[i].v1 == r.faces[i].v1 &&
+                     a.faces[i].v2 == r.faces[i].v2 &&
+                     a.faces[i].v3 == r.faces[i].v3;
+    }
+    CHECK(same_faces, "relative indices resolve to the absolute ones");
+
+    VoxelGrid *ga = Voxelize_FromModel(&a, 16, 0.05f, 1, VOXELIZE_MODE_SOLID);
+    VoxelGrid *gr = Voxelize_FromModel(&r, 16, 0.05f, 1, VOXELIZE_MODE_SOLID);
+    CHECK(ga && gr, "both meshes voxelize");
+    if (ga && gr) {
+        CHECK(memcmp(ga->data, gr->data, 16 * 16 * 16) == 0,
+              "relative and absolute meshes give the same grid");
+    }
+    Voxelize_Free(ga);
+    Voxelize_Free(gr);
+    freeModel(&a);
+    freeModel(&r);
+    remove(abs_path);
+    remove(rel_path);
+}
+
+/* Test 7: an index of 0 or one past the vertices read so far is rejected. */
+static void test_obj_bad_indices(void) {
+    printf("test_obj_bad_indices\n");
+    const char *path = "voxelize_test_bad.obj";
+    const char *bad_faces[] = {"f 0 1 2\n", "f 1 2 5\n", "f -5 -1 -2\n"};
+    for (size_t i = 0; i < sizeof(bad_faces) / sizeof(bad_faces[0]); i++) {
+        char body[256];
+        snprintf(body, sizeof(body), TETRA_VERTS "%s", bad_faces[i]);
+        CHECK(write_text_file(path, body) == 0, "wrote bad-index OBJ");
+        Model m = loadOBJ(path);
+        CHECK(m.faces == NULL && m.faceCount == 0, "bad index rejects mesh");
+        freeModel(&m);
+    }
+    remove(path);
+}
+
 int main(void) {
     printf("voxelize unit tests\n");
     test_cube_solid();
@@ -257,6 +322,8 @@ int main(void) {
     test_align_longest_x();
     test_determinism();
     test_write_binary();
+    test_obj_negative_indices();
+    test_obj_bad_indices();
 
     printf("%d/%d checks passed\n", tests_run - tests_failed, tests_run);
     return tests_failed == 0 ? 0 : 1;

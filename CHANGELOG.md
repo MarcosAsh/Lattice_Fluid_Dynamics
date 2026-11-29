@@ -100,6 +100,9 @@ versions. See [docs/validation/REPORT.md](docs/validation/REPORT.md).
 
 ### Fixed
 
+- The OBJ loader resolves negative (relative) face indices such as
+  `f -4 -3 -2`, and rejects an index of 0 or one out of range with an
+  error naming the file and line.
 - Boundary force was summed as an integer with a 1e-4 quantum.
   Poiseuille wall force was off by up to 20%.
 - Deep GPU queues dropped work and gave Cd 0.000. The queue is now
