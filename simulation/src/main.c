@@ -827,6 +827,8 @@ int main(int argc, char *argv[]) {
     GLint useLBMLoc = glGetUniformLocation(computeShaderProgram, "useLBM");
     GLint lbmGridSizeLoc =
         glGetUniformLocation(computeShaderProgram, "lbmGridSize");
+    GLint solidGridSizeLoc =
+        glGetUniformLocation(computeShaderProgram, "solidGridSize");
     GLint timeLoc = glGetUniformLocation(computeShaderProgram, "time");
     GLint gridMinLoc = glGetUniformLocation(computeShaderProgram, "gridMin");
     GLint gridCellSizeLoc =
@@ -1455,6 +1457,12 @@ int main(int argc, char *argv[]) {
                                 lbmGrid->sizeZ);
                 }
             }
+            // The solid mask stays on the LBM grid under --superres
+            if (solidGridSizeLoc != -1 && lbmGrid)
+                glUniform3i(solidGridSizeLoc,
+                            lbmGrid->sizeX,
+                            lbmGrid->sizeY,
+                            lbmGrid->sizeZ);
 
             // Collision grid uniforms
             if (gridMinLoc != -1)

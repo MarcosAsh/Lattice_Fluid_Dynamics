@@ -55,6 +55,8 @@ uniform int collisionMode;
 
 uniform int useLBM;
 uniform ivec3 lbmGridSize;
+// Solid mask size, coarser than lbmGridSize under --superres
+uniform ivec3 solidGridSize;
 uniform float time;
 uniform int vizMode;
 
@@ -322,26 +324,26 @@ void main() {
                 }
             }
         }
-    } else if (collisionMode == 3 && lbmGridSize.x > 0) {
+    } else if (collisionMode == 3 && solidGridSize.x > 0) {
         // Voxel collision: check if particle is inside a solid LBM cell
         vec3 gp;
-        gp.x = (p.position.x + 4.0) / 8.0 * float(lbmGridSize.x);
-        gp.y = (p.position.y + 2.0) / 4.0 * float(lbmGridSize.y);
-        gp.z = (p.position.z + 2.0) / 4.0 * float(lbmGridSize.z);
+        gp.x = (p.position.x + 4.0) / 8.0 * float(solidGridSize.x);
+        gp.y = (p.position.y + 2.0) / 4.0 * float(solidGridSize.y);
+        gp.z = (p.position.z + 2.0) / 4.0 * float(solidGridSize.z);
 
         ivec3 ci = ivec3(floor(gp));
-        if (ci.x >= 0 && ci.x < lbmGridSize.x &&
-            ci.y >= 0 && ci.y < lbmGridSize.y &&
-            ci.z >= 0 && ci.z < lbmGridSize.z) {
+        if (ci.x >= 0 && ci.x < solidGridSize.x &&
+            ci.y >= 0 && ci.y < solidGridSize.y &&
+            ci.z >= 0 && ci.z < solidGridSize.z) {
 
-            int si = ci.x + ci.y * lbmGridSize.x
-                     + ci.z * lbmGridSize.x * lbmGridSize.y;
+            int si = ci.x + ci.y * solidGridSize.x
+                     + ci.z * solidGridSize.x * solidGridSize.y;
 
             if (solid[si] == 1) {
-                vec3 cellCenter = (vec3(ci) + 0.5) / vec3(lbmGridSize)
+                vec3 cellCenter = (vec3(ci) + 0.5) / vec3(solidGridSize)
                                   * vec3(8.0, 4.0, 4.0)
                                   - vec3(4.0, 2.0, 2.0);
-                vec3 cellSize = vec3(8.0, 4.0, 4.0) / vec3(lbmGridSize);
+                vec3 cellSize = vec3(8.0, 4.0, 4.0) / vec3(solidGridSize);
                 vec3 toP = p.position - cellCenter;
                 vec3 absP = abs(toP) / (cellSize * 0.5);
 
@@ -358,9 +360,9 @@ void main() {
 
                     // Check that the neighbor cell in this direction is not solid
                     ivec3 ni = ci + ivec3(normal);
-                    if (ni[axes[a]] >= 0 && ni[axes[a]] < lbmGridSize[axes[a]]) {
-                        int nsi = ni.x + ni.y * lbmGridSize.x
-                                  + ni.z * lbmGridSize.x * lbmGridSize.y;
+                    if (ni[axes[a]] >= 0 && ni[axes[a]] < solidGridSize[axes[a]]) {
+                        int nsi = ni.x + ni.y * solidGridSize.x
+                                  + ni.z * solidGridSize.x * solidGridSize.y;
                         if (solid[nsi] == 1)
                             continue; // neighbor is solid, try next axis
                     }
