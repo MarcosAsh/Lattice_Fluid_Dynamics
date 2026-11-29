@@ -16,6 +16,9 @@ build/**/Makefile
 simulation/3d-fluid-simulation-car
 simulation/fluid_sim
 
+# Benchmark output
+simulation/test/benchmark_results/
+
 # Python
 __pycache__/
 *.py[cod]
