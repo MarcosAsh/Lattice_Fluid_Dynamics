@@ -4,7 +4,10 @@
 // using MSE loss + AdamW, and saves weights to model.bin.
 //
 // Usage:
-//   ./train [dataset/training_data.bin]
+//   ./train [--seed=N] [dataset/training_data.bin]
+//
+// --seed (default 42) seeds both the data shuffle and the weight
+// initialisation, so two runs with the same seed give the same model.
 
 #include "tensor.hpp"
 #include "autodiff.hpp"
@@ -18,7 +21,10 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cerrno>
+#include <climits>
 #include <cstdlib>
+#include <cstring>
 #include <random>
 #include <string>
 #include <vector>
@@ -155,11 +161,17 @@ pack_targets(const std::vector<Sample> &samples,
 //   -> Linear(128, 2)
 
 struct SurrogateModel {
-    ADLinear fc1{3, 256};
-    ADSwiGLU act1{256, 512};
-    ADLinear fc2{256, 128};
-    ADSwiGLU act2{128, 256};
-    ADLinear fc3{128, 2};
+    // Members are initialised in declaration order, so the layers draw
+    // from gen in a fixed order.
+    explicit SurrogateModel(std::mt19937 &gen)
+        : fc1(3, 256, gen), act1(256, 512, gen), fc2(256, 128, gen),
+          act2(128, 256, gen), fc3(128, 2, gen) {}
+
+    ADLinear fc1;
+    ADSwiGLU act1;
+    ADLinear fc2;
+    ADSwiGLU act2;
+    ADLinear fc3;
 
     std::shared_ptr<ADTensor> forward(const std::shared_ptr<ADTensor> &x) {
         auto h = act1.forward(fc1.forward(x));
@@ -191,10 +203,46 @@ static void evaluate(SurrogateModel &model,
 
 // main
 
+// Non-negative integer that fits an unsigned int
+static bool parse_seed(const char *arg, unsigned int *out) {
+    if (arg[0] < '0' || arg[0] > '9')
+        return false;
+    char *end;
+    errno = 0;
+    unsigned long v = std::strtoul(arg, &end, 10);
+    if (*end != '\0' || errno == ERANGE || v > UINT_MAX)
+        return false;
+    *out = static_cast<unsigned int>(v);
+    return true;
+}
+
 int main(int argc, char *argv[]) {
     std::string data_path = "dataset/training_data.bin";
-    if (argc > 1)
-        data_path = argv[1];
+    unsigned int seed = 42;
+    bool have_path = false;
+    for (int i = 1; i < argc; ++i) {
+        const char *arg = argv[i];
+        if (std::strncmp(arg, "--seed=", 7) == 0) {
+            if (!parse_seed(arg + 7, &seed)) {
+                fprintf(stderr, "invalid value for --seed: '%s'\n", arg + 7);
+                return 2;
+            }
+        } else if (arg[0] == '-' && arg[1] == '-') {
+            fprintf(stderr,
+                    "unknown option: %s\n"
+                    "usage: %s [--seed=N] [training_data.bin]\n",
+                    arg,
+                    argv[0]);
+            return 2;
+        } else if (!have_path) {
+            data_path = arg;
+            have_path = true;
+        } else {
+            fprintf(stderr, "unexpected argument: %s\n", arg);
+            return 2;
+        }
+    }
+    printf("Seed: %u\n", seed);
 
     printf("Loading dataset: %s\n", data_path.c_str());
     Dataset dataset;
@@ -212,7 +260,7 @@ int main(int argc, char *argv[]) {
     for (size_t i = 0; i < all_indices.size(); ++i)
         all_indices[i] = static_cast<int>(i);
 
-    std::mt19937 rng(42);
+    std::mt19937 rng(seed);
     std::shuffle(all_indices.begin(), all_indices.end(), rng);
 
     int split = static_cast<int>(all_indices.size() * 0.8);
@@ -239,8 +287,10 @@ int main(int argc, char *argv[]) {
            norm.std_dev[1],
            norm.std_dev[2]);
 
-    // Build model
-    SurrogateModel model;
+    // Build model. Its own generator, so the shuffle order for a given seed
+    // does not depend on how many numbers the initialisation draws.
+    std::mt19937 init_gen(seed);
+    SurrogateModel model(init_gen);
     int num_params = 0;
     for (auto &p : get_parameters())
         num_params += p->val.numel();

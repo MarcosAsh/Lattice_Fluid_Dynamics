@@ -3,6 +3,9 @@
 #include "loss.hpp"
 #include "weights_io.hpp"
 #include "layers/ad_linear.hpp"
+#include "layers/ad_swiglu.hpp"
+#include <random>
+#include <vector>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -94,10 +97,59 @@ static void test_weights_io() {
     clear_parameters();
 }
 
+// All registered parameter values, in registration order
+static std::vector<float> snapshot_parameters() {
+    std::vector<float> out;
+    for (auto &p : get_parameters())
+        out.insert(out.end(), p->val.data.begin(), p->val.data.end());
+    return out;
+}
+
+static std::vector<float> build_linear(unsigned int seed) {
+    clear_parameters();
+    std::mt19937 gen(seed);
+    ADLinear layer(8, 4, gen);
+    return snapshot_parameters();
+}
+
+static std::vector<float> build_swiglu(unsigned int seed) {
+    clear_parameters();
+    std::mt19937 gen(seed);
+    ADSwiGLU layer(8, 16, gen);
+    return snapshot_parameters();
+}
+
+static void test_seeded_init() {
+    printf("test: seeded weight initialisation\n");
+    auto lin_a = build_linear(7);
+    auto lin_b = build_linear(7);
+    auto lin_c = build_linear(8);
+    CHECK(!lin_a.empty() && lin_a == lin_b,
+          "ADLinear: same seed, same weights");
+    CHECK(lin_a != lin_c, "ADLinear: different seed, different weights");
+
+    auto glu_a = build_swiglu(7);
+    auto glu_b = build_swiglu(7);
+    auto glu_c = build_swiglu(8);
+    CHECK(!glu_a.empty() && glu_a == glu_b,
+          "ADSwiGLU: same seed, same weights");
+    CHECK(glu_a != glu_c, "ADSwiGLU: different seed, different weights");
+
+    // The unseeded constructors still give fresh weights each time
+    clear_parameters();
+    ADLinear u1(8, 4);
+    ADLinear u2(8, 4);
+    auto &params = get_parameters();
+    CHECK(params.size() == 4 && params[0]->val.data != params[2]->val.data,
+          "unseeded layers differ");
+    clear_parameters();
+}
+
 int main() {
     printf("=== ML Framework Tests ===\n\n");
     test_mse_loss();
     test_weights_io();
+    test_seeded_init();
     printf("\n=== Results: %d/%d passed ===\n", tests_passed, tests_total);
     return tests_passed == tests_total ? 0 : 1;
 }

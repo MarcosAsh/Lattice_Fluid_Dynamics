@@ -2,10 +2,17 @@
 #include <random>
 #include <cmath>
 
-ADLinear::ADLinear(int input_dim, int output_dim) {
+static std::mt19937 &random_device_gen() {
+    static thread_local std::mt19937 gen(std::random_device{}());
+    return gen;
+}
+
+ADLinear::ADLinear(int input_dim, int output_dim)
+    : ADLinear(input_dim, output_dim, random_device_gen()) {}
+
+ADLinear::ADLinear(int input_dim, int output_dim, std::mt19937 &gen) {
     Tensor tW(output_dim, input_dim);
     Tensor tb(output_dim, 1);
-    std::mt19937 gen(std::random_device{}());
     float r = std::sqrt(6.0f / (input_dim + output_dim));
     std::uniform_real_distribution<float> dist(-r, r);
     for (auto &v : tW.data)
