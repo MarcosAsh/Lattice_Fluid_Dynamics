@@ -24,12 +24,19 @@ static std::shared_ptr<ADTensor> swish_ad(const std::shared_ptr<ADTensor> &a) {
     return out;
 }
 
-ADSwiGLU::ADSwiGLU(int embed_dim, int hidden_dim) {
+static std::mt19937 &random_device_gen() {
+    static thread_local std::mt19937 gen(std::random_device{}());
+    return gen;
+}
+
+ADSwiGLU::ADSwiGLU(int embed_dim, int hidden_dim)
+    : ADSwiGLU(embed_dim, hidden_dim, random_device_gen()) {}
+
+ADSwiGLU::ADSwiGLU(int embed_dim, int hidden_dim, std::mt19937 &gen) {
     Tensor tWg(hidden_dim, embed_dim);
     Tensor tWu(hidden_dim, embed_dim);
     Tensor tWd(embed_dim, hidden_dim);
 
-    std::mt19937 gen(std::random_device{}());
     float r1 = std::sqrt(6.0f / (embed_dim + hidden_dim));
     std::uniform_real_distribution<float> dist1(-r1, r1);
     for (auto &v : tWg.data)

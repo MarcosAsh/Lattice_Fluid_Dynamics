@@ -12,6 +12,9 @@ versions. See [docs/validation/REPORT.md](docs/validation/REPORT.md).
 
 ### Added
 
+- `ml/train --seed=N` (default 42) seeds the data shuffle and the weight
+  initialisation, so two training runs with the same seed give the same
+  model. `ADLinear` and `ADSwiGLU` take an optional `std::mt19937&`.
 - Validation suite: `simulation/validation/lbm_validate`,
   `run_validation.py`, `ctest -L validation`, and the report in
   `docs/validation/`.
