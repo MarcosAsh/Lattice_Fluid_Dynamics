@@ -7,10 +7,33 @@ High-level overview of how the pieces fit together.
 The core is a Lattice Boltzmann Method (LBM) solver running entirely
 on the GPU via OpenGL compute shaders.
 
-```
-main.c          Entry point, SDL window, main loop, CLI parsing
-lbm.c / lbm.h  LBM grid creation, solid voxelization, Cd/Cl computation
-```
+### Simulation source map
+
+The [CMake targets](../simulation/CMakeLists.txt) group the files in [`simulation/src/`](../simulation/src/) as follows.
+
+| CMake target | Source | Purpose |
+| --- | --- | --- |
+| `lattice_mesh` | [`voxelize.c`](../simulation/src/voxelize.c) | Rasterizes triangle meshes into the simulation grid. |
+| `lattice_io` | [`checkpoint.c`](../simulation/src/checkpoint.c) | Reads and writes the binary checkpoint format. |
+| `lattice_io` | [`surface.c`](../simulation/src/surface.c) | Accumulates surface force and density samples and maps results onto the mesh. |
+| `lattice_util` | [`cli.c`](../simulation/src/cli.c) | Parses and validates command-line options. |
+| `lattice_util` | [`convergence.c`](../simulation/src/convergence.c) | Tracks convergence and early-stop criteria. |
+| `lattice_util` | [`drag_metrics.c`](../simulation/src/drag_metrics.c) | Estimates vortex-shedding frequency and Strouhal number from lift samples. |
+| `lattice_util` | [`manifest.c`](../simulation/src/manifest.c) | Writes run metadata and results as JSON. |
+| `lattice_util` | [`ml_predict.c`](../simulation/src/ml_predict.c) | Loads the trained surrogate and predicts drag and lift coefficients. |
+| `lattice_gl` | [`gl_context.c`](../simulation/src/gl_context.c) | Sets up the OpenGL context for interactive or headless runs. |
+| `lattice_gl` | [`gl_helpers.c`](../simulation/src/gl_helpers.c) | Provides GL diagnostics and PPM frame capture. |
+| `lattice_gl` | [`lbm.c`](../simulation/src/lbm.c) | Manages the GPU lattice and dispatches the LBM solver steps. |
+| `lattice_gl` | [`lbm_surface.c`](../simulation/src/lbm_surface.c) | Extracts surface cells and samples the solver data used for surface results. |
+| `lattice_gl` | [`model_bounds.c`](../simulation/src/model_bounds.c) | Computes transformed model bounds and builds triangle collision data. |
+| `lattice_gl` | [`opengl_utils.c`](../simulation/src/opengl_utils.c) | Compiles and links graphics and compute shaders. |
+| `lattice_gl` | [`superres.c`](../simulation/src/superres.c) | Upscales the velocity field on the GPU. |
+| `lattice_gl` | [`view_matrix.c`](../simulation/src/view_matrix.c) | Builds the orbit camera view matrix. |
+| `lattice_gl` | [`vti_export.c`](../simulation/src/vti_export.c) | Accumulates flow statistics and exports VTK image data. |
+| `3d_fluid_simulation_car` | [`main.c`](../simulation/src/main.c) | Runs the application setup and simulation loop. |
+| `3d_fluid_simulation_car` | [`event_handlers.c`](../simulation/src/event_handlers.c) | Handles SDL input for the camera, visualization, and run controls. |
+| `3d_fluid_simulation_car` | [`render_model.c`](../simulation/src/render_model.c) | Draws the model wireframe. |
+| `voxelize_obj` | [`voxelize_main.c`](../simulation/src/voxelize_main.c) | Runs the standalone OBJ-to-VOXB converter. |
 
 ### Compute shaders (simulation/shaders/)
 
@@ -52,6 +75,12 @@ shader. For each fluid cell adjacent to a solid cell, the momentum
 transferred through bounce-back is summed per workgroup in float.
 The CPU adds the partial sums in double and normalizes by dynamic
 pressure and the frontal area of the mesh.
+
+## Python tools and tests
+
+- [`ml/cli.py`](../ml/cli.py) is the entry point for the Python tools. Mesh preparation uses [`mesh_convert.py`](../ml/mesh_convert.py), [`preprocess.py`](../ml/preprocess.py), and [`voxelize.py`](../ml/voxelize.py).
+- [`ml/data_gen.py`](../ml/data_gen.py) collects training data from solver runs; [`ml/study.py`](../ml/study.py) runs parameter studies and gathers manifests for analysis with tools such as [`ml/gci.py`](../ml/gci.py). Shape optimization and super-resolution tools live in [`ml/shapeopt/`](../ml/shapeopt/) and [`ml/superres/`](../ml/superres/).
+- [`simulation/test/`](../simulation/test/) holds the C unit tests and the shell integration test registered with CTest. [`tests/`](../tests/) holds pytest coverage for the Python tooling, including mesh handling, studies, and ML helpers.
 
 ## Website (Next.js + React)
 
