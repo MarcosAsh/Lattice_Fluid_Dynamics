@@ -48,6 +48,7 @@ static void test_defaults(void) {
     CHECK(o.gridX == 128 && o.gridY == 64 && o.gridZ == 64, "default grid");
     CHECK(o.spongeCells == -1, "default sponge is auto");
     CHECK(o.scaleFromCLI == 0, "scale not set");
+    CHECK(o.seedSet == 0, "seed not set");
 }
 
 static void test_collision_operator(void) {
@@ -114,6 +115,12 @@ static void test_valid_values(void) {
     CHECK(parse(&o, "--output=/tmp/frames", NULL) == 0 &&
               strcmp(o.outputPath, "/tmp/frames") == 0,
           "output path");
+    CHECK(parse(&o, "--seed=42", NULL) == 0 && o.seedSet == 1 && o.seed == 42,
+          "seed");
+    CHECK(parse(&o, "--seed=0", NULL) == 0 && o.seedSet == 1 && o.seed == 0,
+          "seed zero");
+    CHECK(parse(&o, "--seed=4294967295", NULL) == 0 && o.seed == 4294967295u,
+          "largest seed");
 }
 
 static void test_invalid_values(void) {
@@ -142,6 +149,19 @@ static void test_invalid_values(void) {
         char msg[128];
         snprintf(msg, sizeof(msg), "rejects %s", bad[i]);
         CHECK(parse(&o, bad[i], NULL) == -1, msg);
+    }
+
+    const char *badSeeds[] = {"--seed=",
+                              "--seed=abc",
+                              "--seed=12x",
+                              "--seed=-1",
+                              "--seed=+5",
+                              "--seed= 5",
+                              "--seed=4294967296"};
+    for (size_t i = 0; i < sizeof(badSeeds) / sizeof(badSeeds[0]); i++) {
+        char msg[128];
+        snprintf(msg, sizeof(msg), "rejects %s", badSeeds[i]);
+        CHECK(parse(&o, badSeeds[i], NULL) == -1, msg);
     }
 
     char longPath[600];

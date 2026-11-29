@@ -164,6 +164,7 @@ used ones:
 --checkpoint-interval=FRAMES  Also write it every FRAMES frames
 --restart=PATH       Continue the run saved in a checkpoint
 --surface-output=PATH  Time-averaged Cp and wall force on the body
+--seed=N             Particle spawning seed, for frame-identical renders
 --version            Print version and exit
 ```
 

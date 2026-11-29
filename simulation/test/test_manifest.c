@@ -57,6 +57,7 @@ int main(void) {
     m.cd = 0.5f;
     m.cl = INFINITY;
     m.solidCells = 1234;
+    m.particleSeed = 1700000000;
 
     const char *path = "test_manifest.json";
     printf("test: writes and renames atomically\n");
@@ -84,6 +85,9 @@ int main(void) {
               "collision operator");
         CHECK(strstr(s, "\"mach\": 0.0866") != NULL, "Mach number");
         CHECK(strstr(s, "\"solid_cells\": 1234") != NULL, "solid cells");
+        CHECK(strstr(s, "\"seed\": null") != NULL, "no --seed is null");
+        CHECK(strstr(s, "\"particle_seed\": 1700000000") != NULL,
+              "seed used is recorded");
         CHECK(strstr(s, "\"cd_samples\": 3") != NULL, "sample count");
         CHECK(strstr(s, "\"cl\": null") != NULL, "infinity becomes null");
         CHECK(strstr(s, "\"strouhal\": null") != NULL, "unset is null");
@@ -101,6 +105,23 @@ int main(void) {
                   strstr(s, ": -inf") == NULL,
               "no bare nan or inf");
     }
+
+    printf("test: --seed is recorded\n");
+    char seedArg[] = "--seed=42";
+    char *seedArgv[] = {prog, seedArg, NULL};
+    optind = 0;
+    CliOptions seeded;
+    CHECK(cli_parse(2, seedArgv, &seeded) == 0, "parse --seed");
+    RunManifest ms;
+    manifest_init(&ms, &seeded);
+    ms.particleSeed = 42;
+    const char *seedPath = "test_manifest_seed.json";
+    CHECK(manifest_write(seedPath, &ms) == 0, "write seeded manifest");
+    char *t = slurp(seedPath);
+    CHECK(t != NULL && strstr(t, "\"seed\": 42") != NULL &&
+              strstr(t, "\"particle_seed\": 42") != NULL,
+          "seed in parameters and run");
+    remove(seedPath);
 
     printf("test: unwritable path fails\n");
     CHECK(manifest_write("/nonexistent-dir/m.json", &m) != 0,

@@ -136,6 +136,7 @@ void manifest_init(RunManifest *m, const CliOptions *opts) {
     m->stopFrame = -1;
     m->restartStep = -1;
     m->checkpointStep = -1;
+    m->particleSeed = -1;
     conv_series_stats(NULL, 0, &m->conv);
 }
 
@@ -171,6 +172,11 @@ static void write_parameters(Json *j, const RunManifest *m) {
     integer(j, "checkpoint_interval", o->checkpointInterval);
     opt_str(j, "restart", o->restartPath);
     opt_str(j, "surface_output", o->surfacePath);
+    key(j, "seed");
+    if (o->seedSet)
+        fprintf(j->f, "%u", o->seed);
+    else
+        fputs("null", j->f);
     close_obj(j);
 }
 
@@ -230,6 +236,11 @@ static void write_body(Json *j, const RunManifest *m) {
     integer(j, "output_frames", m->outputFrames);
     integer(j, "substeps_per_frame", m->substeps);
     integer(j, "lbm_steps", m->lbmSteps);
+    key(j, "particle_seed");
+    if (m->particleSeed >= 0)
+        fprintf(j->f, "%ld", m->particleSeed);
+    else
+        fputs("null", j->f);
     close_obj(j);
 
     if (m->restartStep >= 0) {

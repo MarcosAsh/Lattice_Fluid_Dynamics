@@ -24,6 +24,7 @@ enum {
     OPT_CHECKPOINT_INTERVAL,
     OPT_RESTART,
     OPT_SURFACE,
+    OPT_SEED,
 };
 
 static int bad_value(const char *name, const char *arg) {
@@ -39,6 +40,19 @@ static int parse_int(const char *name, const char *arg, int *out) {
         v > INT_MAX)
         return bad_value(name, arg);
     *out = (int)v;
+    return 1;
+}
+
+// Non-negative integer that fits an unsigned int, for srand()
+static int parse_seed(const char *arg, unsigned int *out) {
+    char *end;
+    if (arg[0] < '0' || arg[0] > '9')
+        return bad_value("seed", arg);
+    errno = 0;
+    unsigned long v = strtoul(arg, &end, 10);
+    if (*end != '\0' || errno == ERANGE || v > UINT_MAX)
+        return bad_value("seed", arg);
+    *out = (unsigned int)v;
     return 1;
 }
 
@@ -154,6 +168,8 @@ int cli_parse(int argc, char *argv[], CliOptions *opts) {
     opts->checkpointInterval = 0;
     opts->restartPath[0] = '\0';
     opts->surfacePath[0] = '\0';
+    opts->seedSet = 0;
+    opts->seed = 0;
 
     static struct option long_options[] = {
         {"wind", required_argument, 0, 'w'},
@@ -187,6 +203,7 @@ int cli_parse(int argc, char *argv[], CliOptions *opts) {
         {"checkpoint-interval", required_argument, 0, OPT_CHECKPOINT_INTERVAL},
         {"restart", required_argument, 0, OPT_RESTART},
         {"surface-output", required_argument, 0, OPT_SURFACE},
+        {"seed", required_argument, 0, OPT_SEED},
         {"version", no_argument, 0, 'X'},
         {"help", no_argument, 0, 'h'},
         {0, 0, 0, 0}
@@ -418,6 +435,11 @@ int cli_parse(int argc, char *argv[], CliOptions *opts) {
                            sizeof(opts->surfacePath)))
                 return -1;
             break;
+        case OPT_SEED:
+            if (!parse_seed(optarg, &opts->seed))
+                return -1;
+            opts->seedSet = 1;
+            break;
         case 'X':
             printf("3d_fluid_simulation_car %s\n", cli_version());
             return 1;
@@ -503,6 +525,10 @@ int cli_parse(int argc, char *argv[], CliOptions *opts) {
             printf("  --surface-output=PATH Time-averaged Cp and wall force on "
                    "the body, VTK\n"
                    "                        and CSV\n");
+            printf("  --seed=N              Seed for particle spawning, so two "
+                   "renders match\n"
+                   "                        frame for frame (default: from "
+                   "the clock)\n");
             printf("  --version             Print version and exit\n");
             printf("  -h, --help            Show this help\n");
             return 1;
