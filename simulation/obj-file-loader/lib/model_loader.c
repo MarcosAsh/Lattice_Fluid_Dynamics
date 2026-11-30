@@ -153,12 +153,13 @@ Model loadOBJ(const char *filePath) {
                 }
                 tok[i] = '\0';
                 if (!parseVertexIndex(tok, vertexIndex, &idx[nv])) {
-                    fprintf(stderr, "Error: %s:%d: invalid vertex index '%s' "
-                           "(%d vertices defined so far)\n",
-                           filePath,
-                           lineNumber,
-                           tok,
-                           vertexIndex);
+                    fprintf(stderr,
+                            "Error: %s:%d: invalid vertex index '%s' "
+                            "(%d vertices defined so far)\n",
+                            filePath,
+                            lineNumber,
+                            tok,
+                            vertexIndex);
                     fclose(file);
                     free(model.vertices);
                     free(model.faces);
