@@ -46,6 +46,8 @@ typedef struct {
     int checkpointInterval; // frames, 0 = only at the end
     char restartPath[512];
     char surfacePath[512];
+    int seedSet;       // --seed given; otherwise main seeds from the clock
+    unsigned int seed; // particle spawning seed, valid when seedSet
 } CliOptions;
 
 // Parse command-line options. Returns 0 on success, 1 if --help was

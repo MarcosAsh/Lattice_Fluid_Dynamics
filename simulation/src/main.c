@@ -219,7 +219,12 @@ int main(int argc, char *argv[]) {
     }
 
     printf("Starting 3D Fluid Simulation...\n");
-    srand(time(NULL));
+    // --seed makes particle spawning repeatable; the LBM solve does not use
+    // rand(), so drag results do not depend on it.
+    unsigned int particleSeed =
+        opts.seedSet ? opts.seed : (unsigned int)time(NULL);
+    srand(particleSeed);
+    man.particleSeed = (long long)particleSeed;
 
     float windSpeed = opts.windSpeed;
     int visualizationMode = opts.visualizationMode;

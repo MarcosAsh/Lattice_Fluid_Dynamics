@@ -37,6 +37,7 @@ typedef struct {
     float blockageRatio;  // frontal area / tunnel cross-section
 
     // Run
+    long long particleSeed; // seed passed to srand(), -1 when unknown
     int frames;
     int outputFrames;
     long lbmSteps;
