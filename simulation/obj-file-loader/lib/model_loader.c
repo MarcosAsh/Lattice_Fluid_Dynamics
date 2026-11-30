@@ -9,7 +9,7 @@
 static int countVerticesInFile(const char *filePath) {
     FILE *file = fopen(filePath, "r");
     if (!file) {
-        printf("Error: Could not open file %s\n", filePath);
+        fprintf(stderr, "Error: Could not open file %s\n", filePath);
         return 0;
     }
 
@@ -48,7 +48,7 @@ static int countFaceVerts(const char *line) {
 static int countTrianglesInFile(const char *filePath) {
     FILE *file = fopen(filePath, "r");
     if (!file) {
-        printf("Error: could not open file %s\n", filePath);
+        fprintf(stderr, "Error: could not open file %s\n", filePath);
         return 0;
     }
 
@@ -101,7 +101,7 @@ Model loadOBJ(const char *filePath) {
 
     if ((vertexCount > 0 && !model.vertices) ||
         (triangleCount > 0 && !model.faces)) {
-        printf("Error: Out of memory!\n");
+        fprintf(stderr, "Error: Out of memory!\n");
         free(model.vertices);
         free(model.faces);
         return (Model){0};
@@ -109,7 +109,7 @@ Model loadOBJ(const char *filePath) {
 
     FILE *file = fopen(filePath, "r");
     if (!file) {
-        printf("Error: Could not open file %s\n", filePath);
+        fprintf(stderr, "Error: Could not open file %s\n", filePath);
         free(model.vertices);
         free(model.faces);
         return (Model){0};
@@ -153,7 +153,7 @@ Model loadOBJ(const char *filePath) {
                 }
                 tok[i] = '\0';
                 if (!parseVertexIndex(tok, vertexIndex, &idx[nv])) {
-                    printf("Error: %s:%d: invalid vertex index '%s' "
+                    fprintf(stderr, "Error: %s:%d: invalid vertex index '%s' "
                            "(%d vertices defined so far)\n",
                            filePath,
                            lineNumber,
