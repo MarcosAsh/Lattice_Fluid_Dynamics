@@ -238,7 +238,7 @@ static void write_body(Json *j, const RunManifest *m) {
     integer(j, "lbm_steps", m->lbmSteps);
     key(j, "particle_seed");
     if (m->particleSeed >= 0)
-        fprintf(j->f, "%ld", m->particleSeed);
+        fprintf(j->f, "%lld", m->particleSeed);
     else
         fputs("null", j->f);
     close_obj(j);

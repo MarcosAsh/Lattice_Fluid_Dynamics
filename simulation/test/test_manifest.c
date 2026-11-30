@@ -106,20 +106,20 @@ int main(void) {
               "no bare nan or inf");
     }
 
-    printf("test: --seed is recorded\n");
-    char seedArg[] = "--seed=42";
+    printf("test: --seed is recorded, even above 2^31\n");
+    char seedArg[] = "--seed=4000000000";
     char *seedArgv[] = {prog, seedArg, NULL};
     optind = 0;
     CliOptions seeded;
     CHECK(cli_parse(2, seedArgv, &seeded) == 0, "parse --seed");
     RunManifest ms;
     manifest_init(&ms, &seeded);
-    ms.particleSeed = 42;
+    ms.particleSeed = 4000000000LL;
     const char *seedPath = "test_manifest_seed.json";
     CHECK(manifest_write(seedPath, &ms) == 0, "write seeded manifest");
     char *t = slurp(seedPath);
-    CHECK(t != NULL && strstr(t, "\"seed\": 42") != NULL &&
-              strstr(t, "\"particle_seed\": 42") != NULL,
+    CHECK(t != NULL && strstr(t, "\"seed\": 4000000000") != NULL &&
+              strstr(t, "\"particle_seed\": 4000000000") != NULL,
           "seed in parameters and run");
     remove(seedPath);
 

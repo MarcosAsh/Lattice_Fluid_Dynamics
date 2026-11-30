@@ -146,7 +146,7 @@ fi
 
 # Test 8: a restarted run ends exactly where a straight run ends
 echo "test: --restart continues a run bitwise"
-CK_ARGS="--wind=1.0 --grid=32x16x16 --model=$MODEL"
+CK_ARGS="--wind=1.0 --grid=32x16x16 --model=$MODEL --seed=1"
 $BINARY $CK_ARGS --duration=7 --checkpoint="$OUTDIR/a.ckpt" \
     --manifest="$OUTDIR/a.json" >"$OUTDIR/a.log" 2>&1 || true
 $BINARY $CK_ARGS --duration=9 --restart="$OUTDIR/a.ckpt" \

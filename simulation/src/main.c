@@ -224,7 +224,7 @@ int main(int argc, char *argv[]) {
     unsigned int particleSeed =
         opts.seedSet ? opts.seed : (unsigned int)time(NULL);
     srand(particleSeed);
-    man.particleSeed = (long)particleSeed;
+    man.particleSeed = (long long)particleSeed;
 
     float windSpeed = opts.windSpeed;
     int visualizationMode = opts.visualizationMode;
