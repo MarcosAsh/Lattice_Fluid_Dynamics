@@ -1,4 +1,6 @@
 #include "../lib/model_loader.h"
+#include <limits.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6,25 +8,29 @@
 // Largest polygon we fan-triangulate; ample for any real OBJ face.
 #define MAX_FACE_VERTS 64
 
-static int countVerticesInFile(const char *filePath) {
-    FILE *file = fopen(filePath, "r");
-    if (!file) {
-        fprintf(stderr, "Error: Could not open file %s\n", filePath);
-        return 0;
-    }
-
-    int vertexCount = 0;
-    // Same buffer size as loadOBJ so an over-long line splits identically
-    // in both passes and the counts cannot disagree.
-    char line[1024];
-
-    while (fgets(line, sizeof(line), file)) {
-        if (line[0] == 'v' && line[1] == ' ') {
-            vertexCount++;
+// Read one whole line into reusable storage, including a final line with no
+// newline. Returns 1 for a line, 0 for EOF, and -1 for read/allocation errors.
+static int readObjLine(FILE *file, char **line, size_t *capacity) {
+    size_t length = 0;
+    for (;;) {
+        if (*capacity - length < 2) {
+            if (*capacity > SIZE_MAX / 2)
+                return -1;
+            size_t grown = *capacity ? *capacity * 2 : 256;
+            char *next = realloc(*line, grown);
+            if (!next)
+                return -1;
+            *line = next;
+            *capacity = grown;
         }
+        size_t available = *capacity - length;
+        int chunk = available > INT_MAX ? INT_MAX : (int)available;
+        if (!fgets(*line + length, chunk, file))
+            return ferror(file) ? -1 : length != 0;
+        length += strlen(*line + length);
+        if (length == 0 || (*line)[length - 1] == '\n')
+            return 1;
     }
-    fclose(file);
-    return vertexCount;
 }
 
 // Number of whitespace-separated vertex tokens on a face line (after 'f').
@@ -36,7 +42,8 @@ static int countFaceVerts(const char *line) {
             p++;
         if (*p == '\0' || *p == '\n' || *p == '\r')
             break;
-        n++;
+        if (++n > MAX_FACE_VERTS)
+            break;
         while (*p && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r') {
             p++;
         }
@@ -44,28 +51,41 @@ static int countFaceVerts(const char *line) {
     return n;
 }
 
-// Triangle count after fan-triangulating every face (k verts -> k-2 tris).
-static int countTrianglesInFile(const char *filePath) {
-    FILE *file = fopen(filePath, "r");
-    if (!file) {
-        fprintf(stderr, "Error: could not open file %s\n", filePath);
-        return 0;
-    }
-
-    int triangleCount = 0;
-    char line[1024];
-
-    while (fgets(line, sizeof(line), file)) {
-        if (line[0] == 'f' && line[1] == ' ') {
-            int nv = countFaceVerts(line);
-            if (nv >= 3) {
-                triangleCount += nv - 2;
+// Count exact allocations before loading. A polygon of k vertices needs k-2
+// triangles, but faces past the supported limit must not be loaded partially.
+static int countMesh(FILE *file,
+                     const char *filePath,
+                     char **line,
+                     size_t *capacity,
+                     int *vertexCount,
+                     int *triangleCount) {
+    int status, lineNumber = 0;
+    while ((status = readObjLine(file, line, capacity)) > 0) {
+        lineNumber++;
+        if ((*line)[0] == 'v' && (*line)[1] == ' ') {
+            (*vertexCount)++;
+        } else if ((*line)[0] == 'f' && (*line)[1] == ' ') {
+            int nv = countFaceVerts(*line);
+            if (nv > MAX_FACE_VERTS) {
+                fprintf(stderr,
+                        "Error: %s:%d: face has more than %d vertices\n",
+                        filePath,
+                        lineNumber,
+                        MAX_FACE_VERTS);
+                return 0;
             }
+            if (nv >= 3)
+                *triangleCount += nv - 2;
         }
     }
-
-    fclose(file);
-    return triangleCount;
+    if (status < 0) {
+        fprintf(stderr,
+                "Error: %s:%d: could not read line\n",
+                filePath,
+                lineNumber + 1);
+        return 0;
+    }
+    return 1;
 }
 
 // Parse a single vertex index from OBJ face format and resolve it to a
@@ -89,8 +109,22 @@ static int parseVertexIndex(const char *token, int verticesSoFar, int *out) {
 Model loadOBJ(const char *filePath) {
     Model model = {0};
 
-    int vertexCount = countVerticesInFile(filePath);
-    int triangleCount = countTrianglesInFile(filePath);
+    FILE *file = fopen(filePath, "r");
+    if (!file) {
+        fprintf(stderr, "Error: Could not open file %s\n", filePath);
+        return model;
+    }
+
+    char *line = NULL;
+    size_t capacity = 0;
+    int vertexCount = 0, triangleCount = 0;
+    if (!countMesh(
+            file, filePath, &line, &capacity, &vertexCount, &triangleCount))
+        goto fail;
+    if (fseek(file, 0, SEEK_SET) != 0) {
+        fprintf(stderr, "Error: Could not rewind file %s\n", filePath);
+        goto fail;
+    }
 
     printf("File contains %d vertices and %d triangles.\n",
            vertexCount,
@@ -102,23 +136,11 @@ Model loadOBJ(const char *filePath) {
     if ((vertexCount > 0 && !model.vertices) ||
         (triangleCount > 0 && !model.faces)) {
         fprintf(stderr, "Error: Out of memory!\n");
-        free(model.vertices);
-        free(model.faces);
-        return (Model){0};
+        goto fail;
     }
 
-    FILE *file = fopen(filePath, "r");
-    if (!file) {
-        fprintf(stderr, "Error: Could not open file %s\n", filePath);
-        free(model.vertices);
-        free(model.faces);
-        return (Model){0};
-    }
-
-    char line[1024];
-    int vertexIndex = 0, faceIndex = 0, lineNumber = 0;
-
-    while (fgets(line, sizeof(line), file)) {
+    int vertexIndex = 0, faceIndex = 0, lineNumber = 0, status;
+    while ((status = readObjLine(file, &line, &capacity)) > 0) {
         lineNumber++;
         if (line[0] == 'v' && line[1] == ' ') {
             // Parse vertex (guarded like the face write below).
@@ -132,38 +154,41 @@ Model loadOBJ(const char *filePath) {
             }
         } else if (line[0] == 'f' && line[1] == ' ') {
             // Parse face. Handles f v, f v/vt, f v/vt/vn, and f v//vn, with
-            // any number of vertices. Polygons are fan-triangulated
+            // up to MAX_FACE_VERTS vertices. Polygons are fan-triangulated
             // (v0, vk, vk+1); the previous loader kept only each face's
             // first triangle, silently dropping half of every quad.
             int idx[MAX_FACE_VERTS];
             int nv = 0;
 
             char *ptr = line + 1; // skip 'f'
-            while (*ptr && nv < MAX_FACE_VERTS) {
+            while (*ptr) {
                 while (*ptr == ' ' || *ptr == '\t')
                     ptr++;
                 if (*ptr == '\0' || *ptr == '\n' || *ptr == '\r')
                     break;
 
-                char tok[64];
-                int i = 0;
-                while (*ptr && *ptr != ' ' && *ptr != '\t' && *ptr != '\n' &&
-                       *ptr != '\r' && i < 63) {
-                    tok[i++] = *ptr++;
-                }
-                tok[i] = '\0';
-                if (!parseVertexIndex(tok, vertexIndex, &idx[nv])) {
+                if (nv == MAX_FACE_VERTS) {
                     fprintf(stderr,
-                            "Error: %s:%d: invalid vertex index '%s' "
+                            "Error: %s:%d: face has more than %d vertices\n",
+                            filePath,
+                            lineNumber,
+                            MAX_FACE_VERTS);
+                    goto fail;
+                }
+                const char *token = ptr;
+                while (*ptr && *ptr != ' ' && *ptr != '\t' && *ptr != '\n' &&
+                       *ptr != '\r')
+                    ptr++;
+                if (!parseVertexIndex(token, vertexIndex, &idx[nv])) {
+                    fprintf(stderr,
+                            "Error: %s:%d: invalid vertex index '%.*s' "
                             "(%d vertices defined so far)\n",
                             filePath,
                             lineNumber,
-                            tok,
+                            ptr - token > 63 ? 63 : (int)(ptr - token),
+                            token,
                             vertexIndex);
-                    fclose(file);
-                    free(model.vertices);
-                    free(model.faces);
-                    return (Model){0};
+                    goto fail;
                 }
                 nv++;
             }
@@ -177,6 +202,15 @@ Model loadOBJ(const char *filePath) {
         }
     }
 
+    if (status < 0) {
+        fprintf(stderr,
+                "Error: %s:%d: could not read line\n",
+                filePath,
+                lineNumber + 1);
+        goto fail;
+    }
+
+    free(line);
     fclose(file);
 
     model.vertexCount = vertexIndex;
@@ -186,6 +220,12 @@ Model loadOBJ(const char *filePath) {
            vertexIndex,
            faceIndex);
 
+    return model;
+
+fail:
+    fclose(file);
+    free(line);
+    freeModel(&model);
     return model;
 }
 
