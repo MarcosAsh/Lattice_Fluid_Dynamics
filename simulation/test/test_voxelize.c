@@ -5,6 +5,7 @@
 #include "../lib/voxelize.h"
 #include "../obj-file-loader/lib/model_loader.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -315,6 +316,46 @@ static void test_obj_bad_indices(void) {
     remove(path);
 }
 
+static int write_fan_obj(const char *path, int vertices) {
+    FILE *file = fopen(path, "w");
+    if (!file)
+        return -1;
+    for (int i = 0; i < vertices; i++) {
+        double angle = 2 * M_PI * i / vertices;
+        fprintf(file, "v %.6f %.6f 0\n", cos(angle), sin(angle));
+    }
+    fputs("f", file);
+    // A legal face line longer than 1024 bytes, with no final newline.
+    for (int i = 1; i <= vertices; i++)
+        fprintf(file, "                    %d", i);
+    return fclose(file);
+}
+
+static void test_obj_long_face_line(void) {
+    const char *path = "voxelize_test_long_face.obj";
+    CHECK(write_fan_obj(path, 60) == 0, "wrote long-face OBJ");
+    Model model = loadOBJ(path);
+    CHECK(model.faceCount == 58,
+          "the full 60-vertex face produces 58 triangles");
+    if (model.faceCount == 58) {
+        Face last = model.faces[57];
+        CHECK(last.v1 == 1 && last.v2 == 59 && last.v3 == 60,
+              "the last triangle keeps the vertices past the old line limit");
+    }
+    freeModel(&model);
+    remove(path);
+}
+
+static void test_obj_rejects_faces_over_limit(void) {
+    const char *path = "voxelize_test_large_face.obj";
+    CHECK(write_fan_obj(path, 65) == 0, "wrote 65-vertex face");
+    Model model = loadOBJ(path);
+    CHECK(model.vertices == NULL && model.faces == NULL && model.faceCount == 0,
+          "reject too many face vertices without returning a partial mesh");
+    freeModel(&model);
+    remove(path);
+}
+
 int main(void) {
     printf("voxelize unit tests\n");
     test_cube_solid();
@@ -324,6 +365,8 @@ int main(void) {
     test_write_binary();
     test_obj_negative_indices();
     test_obj_bad_indices();
+    test_obj_long_face_line();
+    test_obj_rejects_faces_over_limit();
 
     printf("%d/%d checks passed\n", tests_run - tests_failed, tests_run);
     return tests_failed == 0 ? 0 : 1;
