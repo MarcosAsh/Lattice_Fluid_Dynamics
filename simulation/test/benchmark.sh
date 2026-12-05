@@ -43,9 +43,9 @@ run_bench() {
     echo "  $label wind=$wind..."
 
     "$BINARY" \
-        --wind=$wind \
-        --duration=$DURATION \
-        --model=$model_path \
+        --wind="$wind" \
+        --duration="$DURATION" \
+        --model="$model_path" \
         --collision=1 \
         --manifest="$manifest" \
         "${EXTRA_ARGS[@]}" >"$log" 2>&1 || rc=$?
@@ -113,8 +113,9 @@ models, and wind speeds. Generated automatically.
 
 HDR
 
-echo "## System Info" >> "$REPORT"
-echo "" >> "$REPORT"
+{
+echo "## System Info"
+echo ""
 GPU=$(python3 - "$RESULTS_DIR" <<'PY'
 import glob, json, sys
 
@@ -131,47 +132,48 @@ else:
     print("unknown")
 PY
 )
-echo "- GPU: $GPU" >> "$REPORT"
-echo "- Date: $STARTED" >> "$REPORT"
-echo "" >> "$REPORT"
+echo "- GPU: $GPU"
+echo "- Date: $STARTED"
+echo ""
 
 # Generate markdown table from the manifests collected in the CSV
-echo "## Results" >> "$REPORT"
-echo "" >> "$REPORT"
+echo "## Results"
+echo ""
 RUN_DURATION=$(awk -F, 'NR>1 && $9 != "?" {print $9; exit}' "$CSV")
-echo "Duration: ${RUN_DURATION:-?}s per run" >> "$REPORT"
-echo "" >> "$REPORT"
-echo "| Model | Wind | Grid | Re | Cd | Cd Samples | Solid Cells | Time (s) |" >> "$REPORT"
-echo "|-------|------|------|----|----|------------|-------------|----------|" >> "$REPORT"
+echo "Duration: ${RUN_DURATION:-?}s per run"
+echo ""
+echo "| Model | Wind | Grid | Re | Cd | Cd Samples | Solid Cells | Time (s) |"
+echo "|-------|------|------|----|----|------------|-------------|----------|"
 
-tail -n +2 "$CSV" | while IFS=',' read -r model wind grid re cd samples solids time_s duration; do
-    echo "| $model | $wind | $grid | $re | $cd | $samples | $solids | $time_s |" >> "$REPORT"
+tail -n +2 "$CSV" | while IFS=',' read -r model wind grid re cd samples solids time_s _duration; do
+    echo "| $model | $wind | $grid | $re | $cd | $samples | $solids | $time_s |"
 done
 
-echo "" >> "$REPORT"
+echo ""
 
 # Cd comparison section
-echo "## Ahmed Body Comparison" >> "$REPORT"
-echo "" >> "$REPORT"
-echo "Published experimental Cd (Re > 10^5):" >> "$REPORT"
-echo "- Ahmed 25 deg: 0.25 - 0.30" >> "$REPORT"
-echo "- Ahmed 35 deg: 0.35 - 0.40" >> "$REPORT"
-echo "" >> "$REPORT"
-echo "Our simulation runs at Re ~ 160 (limited by grid" >> "$REPORT"
-echo "resolution and stability). At this Re, viscous drag" >> "$REPORT"
-echo "dominates and Cd is much higher than the high-Re" >> "$REPORT"
-echo "experimental values. This is expected physics, not a" >> "$REPORT"
-echo "bug. Reaching experimental Cd requires either larger" >> "$REPORT"
-echo "grids (256+ cells in each dimension) or a subgrid" >> "$REPORT"
-echo "turbulence model like Smagorinsky." >> "$REPORT"
-echo "" >> "$REPORT"
+echo "## Ahmed Body Comparison"
+echo ""
+echo "Published experimental Cd (Re > 10^5):"
+echo "- Ahmed 25 deg: 0.25 - 0.30"
+echo "- Ahmed 35 deg: 0.35 - 0.40"
+echo ""
+echo "Our simulation runs at Re ~ 160 (limited by grid"
+echo "resolution and stability). At this Re, viscous drag"
+echo "dominates and Cd is much higher than the high-Re"
+echo "experimental values. This is expected physics, not a"
+echo "bug. Reaching experimental Cd requires either larger"
+echo "grids (256+ cells in each dimension) or a subgrid"
+echo "turbulence model like Smagorinsky."
+echo ""
 
 # Performance section
-echo "## Performance Notes" >> "$REPORT"
-echo "" >> "$REPORT"
-echo "The simulation uses OpenGL 4.3 compute shaders for" >> "$REPORT"
-echo "all LBM operations. Each frame runs 5 LBM substeps" >> "$REPORT"
-echo "(collision + streaming)." >> "$REPORT"
+echo "## Performance Notes"
+echo ""
+echo "The simulation uses OpenGL 4.3 compute shaders for"
+echo "all LBM operations. Each frame runs 5 LBM substeps"
+echo "(collision + streaming)."
+} >> "$REPORT"
 
 echo ""
 echo "Report written to $REPORT"

@@ -27,10 +27,10 @@ fi
 # Default 128x64x64 needs ~684 frames to start Cd output, but 5s
 # at 60fps is only 300 frames. 64x32x32 brings it under budget.
 echo "test: 5s render produces frames and Cd"
-OUTPUT=$($BINARY \
+OUTPUT=$("$BINARY" \
     --wind=1.0 --duration=5 --grid=64x32x32 \
-    --model=$MODEL --output=$OUTDIR 2>&1)
-FRAMES=$(ls "$OUTDIR"/frame_*.ppm 2>/dev/null | wc -l)
+    --model="$MODEL" --output="$OUTDIR" 2>&1)
+FRAMES=$(find "$OUTDIR" -maxdepth 1 -type f -name 'frame_*.ppm' 2>/dev/null | wc -l)
 if [ "$FRAMES" -gt 0 ]; then
     pass "got $FRAMES frames"
 else
@@ -68,8 +68,8 @@ fi
 
 # Test 5: --superres graceful fallback without weights
 echo "test: --superres graceful fallback without weights"
-SR_OUTPUT=$($BINARY --wind=1.0 --duration=2 --grid=32x16x16 \
-    --model=$MODEL --output=$OUTDIR --superres \
+SR_OUTPUT=$("$BINARY" --wind=1.0 --duration=2 --grid=32x16x16 \
+    --model="$MODEL" --output="$OUTDIR" --superres \
     --sr-weights=/nonexistent/weights.bin 2>&1)
 if echo "$SR_OUTPUT" | grep -q "falling back to native resolution"; then
     pass "superres fallback works"
@@ -124,7 +124,7 @@ fi
 
 # Test 7: --converge stops early and reports
 echo "test: --converge reports and records convergence"
-CONV_OUTPUT=$($BINARY --wind=1.0 --grid=32x16x16 --model=$MODEL \
+CONV_OUTPUT=$("$BINARY" --wind=1.0 --grid=32x16x16 --model="$MODEL" \
     --converge=0.02 --converge-window=4 --max-duration=10 \
     --manifest="$OUTDIR/conv.json" 2>&1)
 if echo "$CONV_OUTPUT" | grep -q "^Convergence: "; then
@@ -146,13 +146,13 @@ fi
 
 # Test 8: a restarted run ends exactly where a straight run ends
 echo "test: --restart continues a run bitwise"
-CK_ARGS="--wind=1.0 --grid=32x16x16 --model=$MODEL --seed=1"
-$BINARY $CK_ARGS --duration=7 --checkpoint="$OUTDIR/a.ckpt" \
+CK_ARGS=(--wind=1.0 --grid=32x16x16 --model="$MODEL" --seed=1)
+"$BINARY" "${CK_ARGS[@]}" --duration=7 --checkpoint="$OUTDIR/a.ckpt" \
     --manifest="$OUTDIR/a.json" >"$OUTDIR/a.log" 2>&1 || true
-$BINARY $CK_ARGS --duration=9 --restart="$OUTDIR/a.ckpt" \
+"$BINARY" "${CK_ARGS[@]}" --duration=9 --restart="$OUTDIR/a.ckpt" \
     --checkpoint="$OUTDIR/b.ckpt" --manifest="$OUTDIR/b.json" \
     >"$OUTDIR/b.log" 2>&1 || true
-$BINARY $CK_ARGS --duration=9 --checkpoint="$OUTDIR/c.ckpt" \
+"$BINARY" "${CK_ARGS[@]}" --duration=9 --checkpoint="$OUTDIR/c.ckpt" \
     --checkpoint-interval=500 --manifest="$OUTDIR/c.json" \
     >"$OUTDIR/c.log" 2>&1 || true
 if [ -s "$OUTDIR/b.ckpt" ] && cmp -s "$OUTDIR/b.ckpt" "$OUTDIR/c.ckpt"; then
@@ -178,11 +178,11 @@ PY
     fi
 fi
 set +e
-$BINARY $CK_ARGS --grid=32x16x8 --duration=9 --restart="$OUTDIR/a.ckpt" \
+"$BINARY" "${CK_ARGS[@]}" --grid=32x16x8 --duration=9 --restart="$OUTDIR/a.ckpt" \
     >"$OUTDIR/d.log" 2>&1
 RC=$?
 head -c 3000 "$OUTDIR/a.ckpt" >"$OUTDIR/t.ckpt"
-$BINARY $CK_ARGS --duration=9 --restart="$OUTDIR/t.ckpt" >"$OUTDIR/t.log" 2>&1
+"$BINARY" "${CK_ARGS[@]}" --duration=9 --restart="$OUTDIR/t.ckpt" >"$OUTDIR/t.log" 2>&1
 RC_T=$?
 set -e
 if [ $RC -eq 2 ] && grep -q "grid 32x16x16 does not match 32x16x8" "$OUTDIR/d.log" &&
@@ -194,7 +194,7 @@ fi
 
 # Test 9: surface output leaves the drag alone and integrates to it
 echo "test: --surface-output"
-$BINARY $CK_ARGS --duration=7 --surface-output="$OUTDIR/surf.vtk" \
+"$BINARY" "${CK_ARGS[@]}" --duration=7 --surface-output="$OUTDIR/surf.vtk" \
     --manifest="$OUTDIR/s.json" >"$OUTDIR/s.log" 2>&1 || true
 if [ -s "$OUTDIR/surf.vtk" ] && [ -s "$OUTDIR/surf_cells.vtk" ] &&
     [ -s "$OUTDIR/surf_plane.csv" ]; then
