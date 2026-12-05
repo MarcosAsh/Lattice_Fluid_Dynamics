@@ -66,6 +66,20 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure -L cpu
 
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends shellcheck
+
+      - name: Check shell scripts
+        run: shellcheck $(git ls-files '*.sh')
+
   framework:
     name: ML framework (C++)
     runs-on: ubuntu-24.04
