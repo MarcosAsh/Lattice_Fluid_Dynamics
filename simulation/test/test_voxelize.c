@@ -2,6 +2,8 @@
  * Unit tests for the voxelizer. Pure CPU code -- no GL context needed.
  */
 
+#define _USE_MATH_DEFINES
+
 #include "../lib/voxelize.h"
 #include "../obj-file-loader/lib/model_loader.h"
 
@@ -356,6 +358,64 @@ static void test_obj_rejects_faces_over_limit(void) {
     remove(path);
 }
 
+// A NUL byte in a line must not swallow the line after it.
+static void test_obj_nul_in_line(void) {
+    const char *path = "voxelize_test_nul.obj";
+    FILE *file = fopen(path, "wb");
+    CHECK(file != NULL, "wrote OBJ with a NUL byte");
+    if (!file)
+        return;
+    fputs("v 0 0 0\nv 1 0 0\nv 0 1 0\n", file);
+    fwrite("#a\0b\n", 1, 5, file);
+    fputs("f 1 2 3\n", file);
+    fclose(file);
+    Model model = loadOBJ(path);
+    CHECK(model.faceCount == 1, "the face after a NUL byte is loaded");
+    freeModel(&model);
+    remove(path);
+}
+
+// Load a triangle whose face comes after a comment line of the given length.
+static Model load_with_line(const char *path, int bytes) {
+    FILE *file = fopen(path, "wb");
+    if (!file)
+        return (Model){0};
+    fputs("v 0 0 0\nv 1 0 0\nv 0 1 0\n#", file);
+    for (int i = 2; i < bytes; i++)
+        fputc('x', file);
+    fputs("\nf 1 2 3\n", file);
+    fclose(file);
+    Model model = loadOBJ(path);
+    remove(path);
+    return model;
+}
+
+static void test_obj_line_limit(void) {
+    const char *path = "voxelize_test_long_line.obj";
+    Model model = load_with_line(path, 1 << 20);
+    CHECK(model.faceCount == 1, "a 1 MiB line is loaded");
+    freeModel(&model);
+    model = load_with_line(path, (1 << 20) + 1);
+    CHECK(model.vertices == NULL && model.faces == NULL && model.faceCount == 0,
+          "reject a longer line without returning a partial mesh");
+    freeModel(&model);
+}
+
+static void test_obj_rejects_form_feed(void) {
+    const char *path = "voxelize_test_ff.obj";
+    FILE *file = fopen(path, "wb");
+    CHECK(file != NULL, "wrote OBJ with a form feed");
+    if (!file)
+        return;
+    fputs("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 \f 2 3\n", file);
+    fclose(file);
+    Model model = loadOBJ(path);
+    CHECK(model.faces == NULL && model.faceCount == 0,
+          "a form feed is not read as the index after it");
+    freeModel(&model);
+    remove(path);
+}
+
 int main(void) {
     printf("voxelize unit tests\n");
     test_cube_solid();
@@ -367,6 +427,9 @@ int main(void) {
     test_obj_bad_indices();
     test_obj_long_face_line();
     test_obj_rejects_faces_over_limit();
+    test_obj_nul_in_line();
+    test_obj_line_limit();
+    test_obj_rejects_form_feed();
 
     printf("%d/%d checks passed\n", tests_run - tests_failed, tests_run);
     return tests_failed == 0 ? 0 : 1;

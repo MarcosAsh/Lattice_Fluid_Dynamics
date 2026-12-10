@@ -1,6 +1,5 @@
 #include "../lib/model_loader.h"
-#include <limits.h>
-#include <stdint.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,14 +7,20 @@
 // Largest polygon we fan-triangulate; ample for any real OBJ face.
 #define MAX_FACE_VERTS 64
 
+// Longest line we accept; keeps a binary file given by mistake cheap.
+#define MAX_LINE_BYTES (1 << 20)
+
 // Read one whole line into reusable storage, including a final line with no
-// newline. Returns 1 for a line, 0 for EOF, and -1 for read/allocation errors.
+// newline. Returns 1 for a line, 0 for EOF, -1 for read/allocation errors
+// and -2 for a line over MAX_LINE_BYTES.
 static int readObjLine(FILE *file, char **line, size_t *capacity) {
     size_t length = 0;
-    for (;;) {
-        if (*capacity - length < 2) {
-            if (*capacity > SIZE_MAX / 2)
-                return -1;
+    int c;
+    // strlen would stop at a NUL byte inside the line, so count with getc.
+    while ((c = getc(file)) != EOF) {
+        if (length == MAX_LINE_BYTES)
+            return -2;
+        if (length + 2 > *capacity) {
             size_t grown = *capacity ? *capacity * 2 : 256;
             char *next = realloc(*line, grown);
             if (!next)
@@ -23,14 +28,25 @@ static int readObjLine(FILE *file, char **line, size_t *capacity) {
             *line = next;
             *capacity = grown;
         }
-        size_t available = *capacity - length;
-        int chunk = available > INT_MAX ? INT_MAX : (int)available;
-        if (!fgets(*line + length, chunk, file))
-            return ferror(file) ? -1 : length != 0;
-        length += strlen(*line + length);
-        if (length == 0 || (*line)[length - 1] == '\n')
-            return 1;
+        (*line)[length++] = (char)c;
+        if (c == '\n')
+            break;
     }
+    if (ferror(file))
+        return -1;
+    if (length == 0)
+        return 0;
+    (*line)[length] = '\0';
+    return 1;
+}
+
+// Report a negative readObjLine status for the line after lineNumber.
+static void reportReadError(const char *filePath, int lineNumber, int status) {
+    fprintf(stderr,
+            "Error: %s:%d: %s\n",
+            filePath,
+            lineNumber + 1,
+            status == -2 ? "line too long" : "could not read line");
 }
 
 // Number of whitespace-separated vertex tokens on a face line (after 'f').
@@ -79,10 +95,7 @@ static int countMesh(FILE *file,
         }
     }
     if (status < 0) {
-        fprintf(stderr,
-                "Error: %s:%d: could not read line\n",
-                filePath,
-                lineNumber + 1);
+        reportReadError(filePath, lineNumber, status);
         return 0;
     }
     return 1;
@@ -96,6 +109,10 @@ static int countMesh(FILE *file,
 // Returns 1 on success, 0 if the index is missing, 0, or out of range.
 static int parseVertexIndex(const char *token, int verticesSoFar, int *out) {
     int v = 0;
+    // The token runs on into the rest of the line, so keep sscanf from
+    // skipping a \f or \v into the next index.
+    if (isspace((unsigned char)*token))
+        return 0;
     if (sscanf(token, "%d", &v) != 1) // Just get the first number
         return 0;
     if (v < 0)
@@ -203,10 +220,7 @@ Model loadOBJ(const char *filePath) {
     }
 
     if (status < 0) {
-        fprintf(stderr,
-                "Error: %s:%d: could not read line\n",
-                filePath,
-                lineNumber + 1);
+        reportReadError(filePath, lineNumber, status);
         goto fail;
     }
 
