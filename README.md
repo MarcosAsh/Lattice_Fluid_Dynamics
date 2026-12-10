@@ -31,7 +31,7 @@ The core fluid solver. Particles are advected through a 3D velocity field comput
 - `obj-file-loader/` -- lightweight Wavefront OBJ parser
 
 Key solver features:
-- D3Q19 lattice with BGK, regularized, MRT, and entropic collision operators
+- D3Q19 lattice with BGK, regularized, MRT, entropic, and recursive regularized collision operators
 - Smagorinsky subgrid-scale turbulence model
 - Synthetic inlet turbulence injection (random Fourier modes, configurable intensity)
 - Outlet sponge layer that absorbs acoustic reflections off the pressure outlet
