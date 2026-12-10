@@ -87,6 +87,9 @@ mingw32-make -j4
 
 ## Website
 
+Use a Node.js version that matches `engines.node` in
+[`website/package.json`](../website/package.json).
+
 ```bash
 cd website
 npm install
