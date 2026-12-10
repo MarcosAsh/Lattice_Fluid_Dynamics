@@ -61,8 +61,9 @@ npm run build
 npm test
 ```
 
-`make test` runs all three. See `docs/BUILDING.md` for running the GL
-tests without a GPU.
+`make test` runs all three but skips the slow GPU validation suite. Use
+`make validate` to run that suite. See `docs/BUILDING.md` for running the
+GL tests without a GPU.
 
 ## Pull requests
 
