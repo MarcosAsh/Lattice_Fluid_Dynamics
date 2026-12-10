@@ -115,8 +115,8 @@ MESA_GL_VERSION_OVERRIDE=4.3 LIBGL_ALWAYS_SOFTWARE=1 USE_EGL=0 \
 
 `simulation/CMakePresets.json` has `release`, `debug`, `asan` and `ci`
 presets. Run them from `simulation/`, for example
-`cmake --preset asan && cmake --build --preset asan`.
-After building the `release` preset, run `ctest --preset cpu` from `simulation/` to run just the tests labeled `cpu`.
+`cmake --preset asan && cmake --build --preset asan`. After building the
+`release` preset, `ctest --preset cpu` runs just the tests labeled `cpu`.
 
 Build options:
 
