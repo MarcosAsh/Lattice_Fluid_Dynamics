@@ -87,7 +87,8 @@ mingw32-make -j4
 
 ## Website
 
-Before installing dependencies, use a Node.js version that matches `engines.node` in [`website/package.json`](../website/package.json).
+Use a Node.js version that matches `engines.node` in
+[`website/package.json`](../website/package.json).
 
 ```bash
 cd website
