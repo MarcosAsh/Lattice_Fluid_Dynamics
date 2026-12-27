@@ -1,7 +1,8 @@
 #!/bin/bash
 # Overnight GPU profiling and benchmarking.
 # Runs the simulation at various grid sizes, models, and
-# wind speeds. Writes results to docs/BENCHMARK.md.
+# wind speeds. Writes results to test/benchmark_results/BENCHMARK.md.
+# Set BENCHMARK_REPORT to explicitly choose another report path.
 #
 # Usage: SDL_VIDEODRIVER=x11 bash test/benchmark.sh [binary] [solver args...]
 
@@ -10,7 +11,7 @@ set -e
 BINARY="${1:-./build/3d_fluid_simulation_car}"
 EXTRA_ARGS=("${@:2}")
 RESULTS_DIR="test/benchmark_results"
-REPORT="../docs/BENCHMARK.md"
+REPORT="${BENCHMARK_REPORT:-$RESULTS_DIR/BENCHMARK.md}"
 STARTED=$(date -u '+%Y-%m-%d %H:%M UTC')
 
 if [ ! -x "$BINARY" ]; then
@@ -105,6 +106,7 @@ done
 echo "=== Benchmark complete ==="
 echo ""
 
+mkdir -p -- "$(dirname -- "$REPORT")"
 cat > "$REPORT" << 'HDR'
 # Benchmark Results
 
